@@ -27,8 +27,7 @@ test('admin girişi', async (t) => {
       ['POST', '/admin/api/ban', { ip: '203.0.113.99' }],
       ['POST', '/admin/api/unban', { ip: '203.0.113.99' }],
       ['POST', '/admin/api/kick', { id: 1 }],
-      ['POST', '/admin/api/settings', { ipRule: 'off' }],
-      ['POST', '/admin/api/allow', { ip: '203.0.113.99', on: true }],
+      ['POST', '/admin/api/close', { room: 'ozel:ABCDEF' }],
       ['POST', '/admin/api/say', { text: 'merhaba' }],
     ]) {
       assert.equal((await srv.api(method, route, body)).status, 401, `${method} ${route} anahtarsız`);
@@ -37,7 +36,6 @@ test('admin girişi', async (t) => {
     const token = await srv.token();
     const state = (await srv.api('GET', '/admin/api/state', undefined, token)).json;
     assert.deepEqual(state.bans, [], 'yetkisiz istekler hiçbir şeyi değiştirmemeli');
-    assert.equal(state.settings.ipRule, 'ban');
   });
 
   await t.test('çıkış yapınca oturum anahtarı geçersiz olur', async () => {
@@ -145,22 +143,6 @@ test('admin işlemleri', async (t) => {
     assert.equal(res.status, 400);
     assert.equal(c.isClosed, false);
     c.close();
-  });
-
-  await t.test('IP kuralı panelden değişir ve hemen uygulanır', async () => {
-    assert.equal((await post('settings', { ipRule: 'yok-böyle-kural' })).status, 400);
-    assert.equal((await state()).settings.ipRule, 'ban');
-    assert.equal((await post('settings', { ipRule: 'off' })).status, 200);
-    assert.equal((await state()).settings.ipRule, 'off');
-    const ip = '203.0.113.64';
-    const a = srv.connect({ ip, cid: 'kural-kapali-00001' });
-    const b = srv.connect({ ip, cid: 'kural-kapali-00002' });
-    await a.join({ name: 'A' });
-    await b.join({ name: 'B' });
-    assert.equal(a.isClosed, false);
-    assert.equal(b.isClosed, false);
-    a.close(); b.close();
-    assert.equal((await post('settings', { ipRule: 'ban' })).status, 200);
   });
 
   await t.test('duyuru odadaki oyunculara sistem mesajı olarak gider', async () => {

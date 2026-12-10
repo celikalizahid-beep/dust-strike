@@ -58,35 +58,6 @@ test('BANNED_IPS ortam değişkenindeki adresler banlıdır ve panelden kaldır�
   assert.equal(open(dir, {}).banOf('203.0.113.5'), null);
 });
 
-test('IP kuralı: varsayılan "ban", IP_RULE ile değişir, panelden seçilen değer kalıcıdır', () => {
-  const dir = tmpDir();
-  assert.equal(open(dir).ipRule, 'ban');
-  assert.equal(open(tmpDir(), { IP_RULE: 'block' }).ipRule, 'block');
-  assert.equal(open(tmpDir(), { IP_RULE: 'saçma' }).ipRule, 'ban', 'geçersiz IP_RULE varsayılana düşer');
-  const a = open(dir);
-  a.setIpRule('off');
-  assert.equal(a.ipRule, 'off');
-  assert.equal(open(dir, { IP_RULE: 'block' }).ipRule, 'off', 'panelden yapılan seçim ortam değişkeninden önce gelir');
-  assert.throws(() => a.setIpRule('herkesi-banla'), /ipRule/);
-  assert.equal(a.ipRule, 'off');
-});
-
-test('izinli IP listesi kalıcıdır; ALLOWED_IPS ile de verilebilir', () => {
-  const dir = tmpDir();
-  const a = open(dir, { ALLOWED_IPS: '203.0.113.9' });
-  assert.equal(a.isAllowed('198.51.100.7'), false);
-  a.allow('198.51.100.7');
-  assert.equal(a.isAllowed('198.51.100.7'), true);
-  assert.equal(a.isAllowed('203.0.113.9'), true);
-  assert.deepEqual(a.allowed().map((x) => x.ip).sort(), ['198.51.100.7', '203.0.113.9']);
-  assert.equal(a.allowed().find((x) => x.ip === '203.0.113.9').fixed, true);
-  const b = open(dir);
-  assert.equal(b.isAllowed('198.51.100.7'), true);
-  assert.equal(b.isAllowed('203.0.113.9'), false);
-  assert.equal(b.disallow('198.51.100.7'), true);
-  assert.equal(open(dir).isAllowed('198.51.100.7'), false);
-});
-
 test('admin şifresi: ADMIN_PASSWORD varsa odur; yoksa üretilir ve sonraki açılışta aynı kalır', () => {
   const dir = tmpDir();
   const env = open(dir, { ADMIN_PASSWORD: 'gizli-123' });

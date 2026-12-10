@@ -23,16 +23,12 @@ test('panelde yapılanlar uzak depoya yazılır ve disk silinse de yeniden açı
   a.ban('198.51.100.7', { reason: 'deneme' });
   a.ban('198.51.100.8', { reason: 'deneme' });
   assert.equal(a.unban('198.51.100.8'), true);
-  a.allow('203.0.113.50');
-  a.setIpRule('off');
   await a.flush();
 
   // Render uyuyup uyandı: veri klasörü boş, ortam değişkenleri aynı
   const b = await open(envOf(up));
   assert.equal(b.banOf('198.51.100.7')?.reason, 'deneme');
   assert.equal(b.banOf('198.51.100.8'), null, 'kaldırılan ban geri gelmez');
-  assert.equal(b.isAllowed('203.0.113.50'), true, 'izinli IP kalır');
-  assert.equal(b.ipRule, 'off', 'IP kuralı kalır');
 });
 
 test('uzak depo boşsa diskteki veri oraya taşınır', async (t) => {
@@ -83,7 +79,7 @@ test('uzak depoya ulaşılamazsa sunucu yine açılır, durum panelde görünür
   assert.equal(a.banOf('198.51.100.30')?.reason, 'çevrimdışı');
   // Depo geri gelince sonraki kayıt yazılır ve durum düzelir
   up.setDown(false);
-  a.allow('203.0.113.60');
+  a.ban('198.51.100.31');
   await a.flush();
   assert.equal(a.storage, 'remote');
   const b = await open(envOf(up));

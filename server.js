@@ -145,12 +145,13 @@ const sendYou = (p) => send(p, youMsg(p));
 // Tarayıcının kalıcı kimliği (istemci üretir): aynı tarayıcının yeniden bağlanmasını ikinci bir oyuncudan ayırır
 const cleanCid = (v) => (typeof v === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(v) ? v : null);
 
-// ---------------------------------------------------------------- Bağlantı yönetimi, banlar ve aynı IP kuralı
+// ---------------------------------------------------------------- Bağlantı yönetimi ve banlar
 // Oyuncuyu odadan ve istemci listesinden çıkarır (bir kez). Bağlantı kapanınca ya da oyuncu düşürülünce çağrılır.
 function detach(p) {
   if (p.gone) return;
   p.gone = true;
   clients.delete(p.id);
+  unwatch(p);
   if (p.room) {
     events.add('leave', `${p.name} ayrıldı (${p.room.key})`, p.addr.key);
     leaveRoom(p);
@@ -181,26 +182,17 @@ function unbanIp(key) {
   return 'ok';
 }
 
-// Aynı IP kuralı: bu bağlantı oyuna girebilir mi? Giremezse kurala göre engeller ya da IP'yi banlar ve false döner.
-// Adresi güvenilir bilinmeyen (tanınmayan vekil), yerel (bu bilgisayar) ve izinli adresler kuralın dışındadır.
-function ipGate(p) {
-  const rule = store.ipRule, a = p.addr;
-  if (rule === 'off' || !a.reliable || a.loopback || store.isAllowed(a.key)) return true;
-  const others = [];
+// Oyuna ilk giriş: aynı tarayıcının eski bağlantısı düşer (sayfa yenileme); aynı adla oyunda biri varsa giriş reddedilir.
+function nameGate(p) {
+  const key = (n) => n.toLocaleLowerCase('tr');
   for (const o of [...clients.values()]) {
-    if (o === p || !o.room || !o.addr.reliable || o.addr.key !== a.key) continue;
-    // Aynı tarayıcının eski bağlantısı (sayfa yenileme, kopan bağlantı): eskisi düşer, kimse cezalandırılmaz
+    if (o === p || !o.room) continue;
     if (p.cid && o.cid === p.cid) drop(o, { t: 'replaced', text: 'Bu tarayıcıyla başka bir sekmeden oyuna girildi.' }, CLOSE.REPLACED);
-    else others.push(o);
   }
-  if (!others.length) return true;
-  const inGame = others.map((o) => o.name);
-  if (rule === 'block') {
-    events.add('block', `${a.ip}: ikinci oyuncu engellendi (${p.name}; oyunda: ${inGame.join(', ')})`, a.key);
-    send(p, { t: 'joinfail', text: 'Bu IP adresinden zaten bir oyuncu oyunda. Aynı ağdan ikinci oyuncu giremez.' });
-    return false;
-  }
-  banIp(a.key, { reason: 'Aynı IP adresinden ikinci oyuncu girişi', by: 'otomatik', names: [...new Set([...inGame, p.name])] });
+  const taken = /^bot\s/i.test(p.name) || [...clients.values()].some((o) => o !== p && o.room && key(o.name) === key(p.name));
+  if (!taken) return true;
+  events.add('block', `"${p.name}" adıyla ikinci giriş engellendi · ${p.addr.ip}`, p.addr.key);
+  send(p, { t: 'joinfail', text: `"${p.name}" adı şu an oyunda kullanılıyor. Başka bir ad seç.` });
   return false;
 }
 
@@ -211,11 +203,28 @@ const game = {
     tickAvgMs: +stats.avg.toFixed(2), tickMaxMs: +stats.max.toFixed(2), render: !!process.env.RENDER,
   }),
   players: () => [...clients.values()].filter((p) => p.room).map((p) => ({
-    id: p.id, name: p.name, team: p.team, mode: p.room.mode, map: p.room.map.id,
-    ip: p.addr.ip, ipKey: p.addr.key, reliable: p.addr.reliable, local: p.addr.loopback, allowed: store.isAllowed(p.addr.key),
+    id: p.id, name: p.name, team: p.team, mode: p.room.mode, map: p.room.map.id, room: p.room.key, code: p.room.code,
+    ip: p.addr.ip, ipKey: p.addr.key, reliable: p.addr.reliable, local: p.addr.loopback,
     ping: p.ping, k: p.kills, d: p.deaths, alive: p.alive, since: p.since,
   })),
-  lobbyCount: () => [...clients.values()].filter((p) => !p.room).length,
+  rooms: () => Object.values(rooms).filter((r) => r.players.size || r.code).map((r) => ({
+    key: r.key, mode: r.mode, map: r.map.id, code: r.code, phase: r.phase, round: r.round, score: r.score,
+    humans: r.humans(), bots: r.players.size - r.humans(), max: r.cfg.max, watchers: r.watchers.size,
+  })),
+  // Özel odayı kapatır: oda yoksa null, herkese açık odaysa false
+  closeRoom(key) {
+    const room = rooms[key];
+    if (!room) return null;
+    if (!room.code) return false;
+    events.add('close', `Özel oda yönetici tarafından kapatıldı (${room.code})`);
+    for (const o of [...room.players.values()]) {
+      if (o.bot) continue;
+      send(o, { t: 'joinfail', text: 'Bu özel oda yönetici tarafından kapatıldı.' });
+      leaveRoom(o);
+    }
+    return true;
+  },
+  lobbyCount: () => [...clients.values()].filter((p) => !p.room && !p.watching).length,
   player(id) {
     const p = clients.get(id);
     return p ? { name: p.name, ipKey: p.addr.key, reliable: p.addr.reliable } : null;
@@ -232,7 +241,7 @@ const game = {
   warnings() {
     const out = [];
     const unsure = [...clients.values()].filter((p) => !p.addr.reliable).length;
-    if (unsure) out.push(`${unsure} bağlantının IP adresi güvenilir biçimde belirlenemiyor; bu bağlantılara aynı IP kuralı ve ban uygulanmıyor. Sunucu bir vekilin (proxy) arkasındaysa TRUST_PROXY ortam değişkenini ayarla (OKUBENI.md).`);
+    if (unsure) out.push(`${unsure} bağlantının IP adresi güvenilir biçimde belirlenemiyor; bu bağlantılara ban uygulanmıyor. Sunucu bir vekilin (proxy) arkasındaysa TRUST_PROXY ortam değişkenini ayarla (OKUBENI.md).`);
     if (store.storage === 'remote-error') out.push(`Kalıcı depoya (Upstash) ulaşılamıyor: ${store.storageError}. Panelde yapılanlar sunucu kapanınca kaybolabilir. UPSTASH_REDIS_REST_URL ve UPSTASH_REDIS_REST_TOKEN değerlerini kontrol et.`);
     else if (!store.persistent) out.push('Ban listesi ve ayarlar diske yazılamıyor: sunucu kapanınca kaybolur. DATA_DIR klasörünü kontrol et.');
     return out;
@@ -256,6 +265,7 @@ class Room {
     this.cfg = MODES[mode];
     this.dm = mode !== 'classic';
     this.players = new Map();
+    this.watchers = new Set(); // oyuncu gözünden izleyen adminler: oyuncu sayılmaz, listede görünmez
     this.phase = 'warmup';
     this.phaseEnd = 0;
     this.roundStart = 0;
@@ -277,6 +287,7 @@ class Room {
     for (const p of this.players.values()) {
       if (p !== except && p.ws.readyState === 1 && (!filter || filter(p))) p.ws.send(s);
     }
+    if (!filter) for (const w of this.watchers) if (w.ws.readyState === 1) w.ws.send(s);
   }
   system(text) { this.broadcast({ t: 'chat', system: true, text }); }
   teamOf(team) { return [...this.players.values()].filter((p) => p.team === team); }
@@ -1195,6 +1206,11 @@ function closeIfEmpty(room) {
   if (!room.code || room.humans() > 0 || !rooms[room.key]) return;
   delete rooms[room.key];
   for (const p of [...room.players.values()]) room.players.delete(p.id);
+  for (const w of [...room.watchers]) { unwatch(w); send(w, { t: 'joinfail', text: 'İzlenen oda kapandı.' }); }
+}
+function unwatch(p) {
+  if (p.watching) p.watching.watchers.delete(p);
+  p.watching = null;
 }
 function leaveRoom(p) {
   const room = p.room;
@@ -1220,7 +1236,8 @@ function handle(p, m) {
   if (!m || typeof m.t !== 'string') return;
   switch (m.t) {
     case 'join': {
-      p.name = cleanName(m.name);
+      unwatch(p);
+      if (!p.room) p.name = cleanName(m.name); // ad oyuna girişte denetlenir; oda değiştirirken değişmez
       p.cid = cleanCid(m.cid);
       const mode = MODES[m.mode] ? m.mode : 'classic';
       let room;
@@ -1231,7 +1248,7 @@ function handle(p, m) {
         if (room.kicked.has(p.addr.key)) { send(p, { t: 'joinfail', text: 'Oda kurucusu seni bu odadan çıkardı.' }); break; }
       } else room = rooms[`${mode}:${m.map}`] || rooms[`${mode}:kum`];
       if (p.room === room) { if (room.cfg.teams) room.setTeam(p, m.team); break; }
-      if (!p.room && !ipGate(p)) break; // oyuna ilk giriş: aynı IP kuralı
+      if (!p.room && !nameGate(p)) break;
       if (room.humans() >= room.cfg.max) { send(p, { t: 'joinfail', text: `${room.code ? 'Oda' : room.cfg.name} dolu (${room.cfg.max} kişi).` }); break; }
       if (room.players.size >= room.cfg.max) room.remove([...room.players.values()].find((o) => o.bot)); // bot yer açar
       leaveRoom(p);
@@ -1241,11 +1258,12 @@ function handle(p, m) {
     }
     case 'create': {
       // Özel oda kur: seçilen mod ve harita, isteğe bağlı botlar. Kodu bilen girer.
-      p.name = cleanName(m.name);
+      unwatch(p);
+      if (!p.room) p.name = cleanName(m.name); // ad oyuna girişte denetlenir; oda değiştirirken değişmez
       p.cid = cleanCid(m.cid);
       const mode = MODES[m.mode] ? m.mode : 'classic';
       const mapId = MAPS[m.map] && MAPS[m.map].modes.includes(mode) ? m.map : 'kum';
-      if (!p.room && !ipGate(p)) break;
+      if (!p.room && !nameGate(p)) break;
       if (Object.values(rooms).filter((r) => r.code).length >= MAX_PRIVATE_ROOMS) { send(p, { t: 'joinfail', text: 'Şu an çok fazla özel oda açık. Biraz sonra tekrar dene.' }); break; }
       const room = new Room(mode, mapId, newRoomCode(), Math.max(0, Math.min(9, m.bots | 0)));
       room.opts = cleanOpts(m.opts, room.opts);
@@ -1260,6 +1278,21 @@ function handle(p, m) {
     case 'team':
       if (p.room) p.room.setTeam(p, m.team);
       break;
+    // Admin, bir odayı oyuncuların gözünden izler (admin panelindeki "İzle"). Yalnızca geçerli admin oturumuyla.
+    case 'watch': {
+      const room = rooms[m.room];
+      if (!adminApi.validSession(m.token)) { send(p, { t: 'joinfail', text: 'İzlemek için admin panelinden giriş yapıp oradaki İzle düğmesini kullan.' }); break; }
+      if (!room) { send(p, { t: 'joinfail', text: 'Bu oda bulunamadı (kapanmış olabilir).' }); break; }
+      unwatch(p);
+      leaveRoom(p);
+      p.watching = room;
+      room.watchers.add(p);
+      send(p, room.roomMsg());
+      for (const msg of [room.stateMsg(), room.rosterMsg(), room.bombMsg(), room.itemsMsg()]) send(p, msg);
+      send(p, { t: 'watch', target: m.target | 0 });
+      events.add('watch', `Admin izliyor: ${room.key} · ${p.addr.ip}`, p.addr.key);
+      break;
+    }
     // Oda ayarları ve oyuncu çıkarma: yalnızca özel odanın kurucusu yapabilir
     case 'roomset':
       if (p.room && p.room.code && p.room.hostId === p.id) p.room.setOpts(m.opts);
@@ -1367,7 +1400,7 @@ wss.on('connection', (ws, req) => {
 });
 
 // Kopmuş bağlantıları ayıkla: iki yoklama arasında hiç yanıt (pong ya da mesaj) vermeyen bağlantı kapatılır.
-// Böylece bağlantısı kopan oyuncu oyunda "hayalet" olarak kalmaz ve aynı IP'den yeniden girişi engellemez.
+// Böylece bağlantısı kopan oyuncu oyunda "hayalet" olarak kalmaz ve adını boşuna meşgul etmez.
 setInterval(() => {
   for (const p of clients.values()) {
     if (!p.live) { p.ws.terminate(); continue; }
@@ -1388,7 +1421,6 @@ httpServer.listen(PORT, '0.0.0.0', () => {
   console.log(store.passwordSource === 'env'
     ? '  Şifre:                     ADMIN_PASSWORD ortam değişkenindeki değer'
     : `  Şifre:                     ${store.password}   (değiştirmek için ADMIN_PASSWORD ortam değişkenini ayarla)`);
-  console.log(`  Aynı IP kuralı:            ${{ ban: 'ikinci oyuncuyu engelle ve IP\'yi banla', block: 'ikinci oyuncuyu engelle', off: 'kapalı' }[store.ipRule]}`);
   console.log(`  Banlar ve ayarlar:         ${{ remote: 'Upstash (kalıcı)', 'remote-error': `Upstash'a ulaşılamıyor (${store.storageError})`, file: 'disk' }[store.storage]}`);
   console.log('\n  Kapatmak için bu pencerede Ctrl+C\n');
 });

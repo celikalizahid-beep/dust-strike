@@ -2,13 +2,11 @@
 // Oyunla bağlantı "game" nesnesi üzerindendir (server.js verir); böylece bu dosya oyun kurallarını bilmez.
 import crypto from 'node:crypto';
 import { parseIpKey, isLoopback } from './ip.js';
-import { IP_RULES } from './store.js';
 
 const SESSION_MS = 12 * 60 * 60 * 1000; // oturum süresi
 const MAX_FAILS = 5;                    // bu kadar yanlış şifreden sonra adres kilitlenir
 const LOCK_MS = 10 * 60 * 1000;
 const MAX_BODY = 4096;
-const IP_RULE_NAMES = { ban: 'engelle ve IP\'yi banla', block: 'sadece engelle', off: 'kapalı' };
 
 // Son olaylar (giriş, ban, atma, engellenen bağlantı...): bellekte tutulur, sunucu kapanınca silinir
 export class EventLog {
@@ -100,14 +98,13 @@ export function createAdminApi({ store, events, game, addressOf }) {
     'GET /state': (req, res) => sendJson(res, 200, {
       now: Date.now(),
       server: game.serverInfo(),
-      settings: { ipRule: store.ipRule },
       persistent: store.persistent,
       storage: store.storage,
       passwordSource: store.passwordSource,
       players: game.players(),
+      rooms: game.rooms(),
       lobby: game.lobbyCount(),
       bans: store.bans(),
-      allow: store.allowed(),
       log: events.list(),
       warnings: game.warnings(),
     }),
@@ -147,26 +144,12 @@ export function createAdminApi({ store, events, game, addressOf }) {
       sendJson(res, 200, { ok: true });
     },
 
-    // Aynı IP kuralından muaf adresler: { ip, on: true | false }
-    'POST /allow': async (req, res) => {
+    // Özel odayı kapatır: içindekiler ana menüye döner
+    'POST /close': async (req, res) => {
       const body = await readJson(req);
-      const key = parseIpKey(body.ip);
-      if (!key) throw new HttpError(400, 'Geçersiz IP adresi');
-      if (body.on) {
-        store.allow(key);
-        events.add('allow', `${key} izinli listeye eklendi (aynı IP kuralı uygulanmaz)`, key);
-      } else {
-        if (!store.disallow(key)) throw new HttpError(404, 'Bu adres izinli listede yok (ALLOWED_IPS ile verildiyse sunucu ayarlarından kaldırılmalı)');
-        events.add('allow', `${key} izinli listeden çıkarıldı`, key);
-      }
-      sendJson(res, 200, { ok: true });
-    },
-
-    'POST /settings': async (req, res) => {
-      const body = await readJson(req);
-      if (!IP_RULES.includes(body.ipRule)) throw new HttpError(400, `ipRule şunlardan biri olmalı: ${IP_RULES.join(', ')}`);
-      store.setIpRule(body.ipRule);
-      events.add('settings', `Aynı IP kuralı değişti: ${IP_RULE_NAMES[body.ipRule]}`);
+      const result = game.closeRoom(String(body.room || ''));
+      if (result === null) throw new HttpError(404, 'Oda bulunamadı (kapanmış olabilir)');
+      if (result === false) throw new HttpError(400, 'Yalnızca özel odalar kapatılabilir; herkese açık odalar her zaman açıktır.');
       sendJson(res, 200, { ok: true });
     },
 
@@ -181,7 +164,7 @@ export function createAdminApi({ store, events, game, addressOf }) {
   };
 
   // route: "/admin/api" sonrasındaki yol (ör. "/login")
-  return async function handle(req, res, route) {
+  async function handle(req, res, route) {
     try {
       if (route === '/login' && req.method === 'POST') return await login(req, res);
       const token = tokenOf(req);
@@ -195,5 +178,11 @@ export function createAdminApi({ store, events, game, addressOf }) {
       console.error('Admin API hatası:', err);
       sendJson(res, 500, { error: 'Sunucu hatası' });
     }
+  }
+  // Oyun sunucusu, izleme (oyuncu gözünden bakma) isteğinin geçerli bir admin oturumundan geldiğini buradan sorar
+  handle.validSession = (token) => {
+    const exp = typeof token === 'string' ? sessions.get(token) : undefined;
+    return !!exp && exp >= Date.now();
   };
+  return handle;
 }

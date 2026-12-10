@@ -158,25 +158,6 @@
   </section>
 
   <section class="box">
-    <h2>Aynı IP kuralı <small>aynı internet bağlantısından ikinci bir kişi oyuna girmeye çalışınca</small></h2>
-    <div class="rules" id="rules">
-      <label class="rule"><input type="radio" name="ipRule" value="ban"><b>Engelle ve IP'yi banla</b>
-        <span>İkinci kişi giremez. IP yasaklanır ve o IP'den oynayan kişi de oyundan düşer. Ban, aşağıdan kaldırılana kadar sürer.</span></label>
-      <label class="rule"><input type="radio" name="ipRule" value="block"><b>Sadece engelle</b>
-        <span>İkinci kişi giremez, içerideki oynamaya devam eder. Kimse banlanmaz.</span></label>
-      <label class="rule"><input type="radio" name="ipRule" value="off"><b>Kapalı</b>
-        <span>Aynı IP'den istenen kadar kişi girebilir (aynı evden ya da okuldan oynayan arkadaşlar).</span></label>
-    </div>
-    <p class="note">Aynı evdeki, okuldaki ya da internet kafedeki herkes dışarıdan tek bir IP ile görünür; bazı mobil operatörler de birçok kişiye aynı IP'yi verir. Böyle biri yanlışlıkla banlanırsa banı kaldırıp IP'yi aşağıdaki izinli listeye ekleyebilirsin. Sayfayı yenileyen ya da bağlantısı kopup geri gelen oyuncu ikinci kişi sayılmaz.</p>
-    <h3>İzinli IP'ler <small class="note">· bu adreslere kural uygulanmaz</small></h3>
-    <div class="list" id="allow"></div>
-    <form class="row" id="allowForm">
-      <input type="text" id="allowIp" placeholder="IP adresi (ör. 85.105.12.34)" autocomplete="off" spellcheck="false">
-      <button type="submit" class="ok">İzin ver</button>
-    </form>
-  </section>
-
-  <section class="box">
     <h2>Yasaklı IP'ler <small id="bansCount"></small></h2>
     <div id="bans"></div>
     <form class="row" id="banForm">
@@ -184,7 +165,7 @@
       <input type="text" id="banReason" class="grow2" placeholder="Sebep (isteğe bağlı)" maxlength="200" autocomplete="off">
       <button type="submit" class="danger">IP'yi banla</button>
     </form>
-    <p class="note hidden" id="renderNote">Render'ın ücretsiz planında disk kalıcı değildir: sunucu uyuyup uyandığında buradan yapılan değişiklikler (banlar, izinli IP'ler, kural) sıfırlanır. Kalıcı olması için ücretsiz bir Upstash veritabanı bağla: Render → Environment bölümüne UPSTASH_REDIS_REST_URL ve UPSTASH_REDIS_REST_TOKEN ekle (adımlar OKUBENI.md içinde).</p>
+    <p class="note hidden" id="renderNote">Render'ın ücretsiz planında disk kalıcı değildir: sunucu uyuyup uyandığında buradan yapılan değişiklikler (banlar) sıfırlanır. Kalıcı olması için ücretsiz bir Upstash veritabanı bağla: Render → Environment bölümüne UPSTASH_REDIS_REST_URL ve UPSTASH_REDIS_REST_TOKEN ekle (adımlar OKUBENI.md içinde).</p>
     <p class="note hidden" id="storageOk">Buradaki değişiklikler kalıcı depoda (Upstash) saklanıyor: sunucu yeniden başlasa da kalır.</p>
   </section>
 
