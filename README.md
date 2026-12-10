@@ -25,7 +25,7 @@ Kurulum yok, hesap yok — linke tıkla, adını yaz, oyna.
 | | |
 | --- | --- |
 | 🎯 **3 oyun modu** | Klasik (bomba kur / imha et, raundlu, paralı), Takımlı Ölüm Maçı, Herkes Tek |
-| 🗺️ **5 harita** | de_kum, de_serap, de_depo, de_kar ve küçük dm_arena |
+| 🗺️ **7 harita** | de_kum, de_serap, de_depo, de_kar, de_liman, de_kasaba ve küçük dm_arena |
 | 🔫 **Silahlar ve eklentiler** | Tabancalar, tüfekler, AWP, bıçak, el bombaları · susturucu, kırmızı nokta, uzatılmış şarjör |
 | 🤖 **Botlar** | Oda boşken yalnız kalmazsın · Kolay / Orta / Zor |
 | 🔒 **Özel odalar** | 6 haneli kodla arkadaşlarınla · süre, leş sınırı, dost ateşi, bot ayarları |
@@ -34,7 +34,7 @@ Kurulum yok, hesap yok — linke tıkla, adını yaz, oyna.
 | 💥 **Vuruş hissi** | Hasar sayıları, hasar yönü, leş serisi duyuruları, maç sonu ödülleri |
 | 🎧 **Yönlü ses** | Adımlar ve silah sesleri yönüyle duyulur; duvar arkası boğuk gelir |
 | 📱 **Telefonda da çalışır** | Dokunmatik kontroller, jiroskopla nişan, Android uygulaması |
-| 🛡️ **Admin paneli** | Oyuncu atma, IP banlama, duyuru — tarayıcıdan |
+| 🛡️ **Admin paneli** | Odaları ve oyuncuları oyuncu gözünden izleme, atma, IP banlama, özel oda kapatma, duyuru — tarayıcıdan |
 
 ## Ekran görüntüleri
 
