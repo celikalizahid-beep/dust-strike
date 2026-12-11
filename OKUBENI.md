@@ -51,43 +51,30 @@ Adres: `<oyunun adresi>/admin` (örnek: `http://localhost:3000/admin`). Telefond
 - 5 yanlış denemeden sonra o adresin girişi 10 dakika kilitlenir.
 
 **Neler yapılır**
-- **Oyuncular:** oyundaki herkes adı, odası, takımı, IP adresi ve ping'iyle listelenir. **At** oyuncuyu oyundan
+- **Odalar:** oyuncusu olan her oda; modu, haritası, durumu, skoru, oyuncu ve bot sayısıyla. **İzle** oyunu yeni
+  sekmede açar ve odadaki oyuncuların gözünden izlersin (tıklayınca sıradaki oyuncuya geçer; izleyen oyuncu
+  sayılmaz, kimse görmez). Özel odalar **Kapat** ile kapatılır, içindekiler ana menüye döner.
+- **Oyuncular:** oyundaki herkes adı, odası, takımı, IP adresi ve ping'iyle listelenir. **İzle** o oyuncunun gözünden izler, **At** oyuncuyu oyundan
   çıkarır (yeniden girebilir), **Banla** IP adresini yasaklar.
 - **Yasaklı IP'ler:** liste, **Banı kaldır**, elle IP ekleme. Banlanan oyuncu menüde sebebiyle birlikte uyarı
   görür; ban kaldırılınca sayfayı yenilemesine gerek kalmadan en geç 15 saniyede yeniden bağlanır.
-- **Aynı IP kuralı**, **izinli IP'ler**, **duyuru** (herkesin sohbetine düşen mesaj) ve **olay kaydı**
+- **Duyuru** (herkesin sohbetine düşen mesaj) ve **olay kaydı**
   (girişler, banlar, engellenen bağlantılar). Oyundan çıkmış biri de olay kaydındaki satırından banlanabilir.
 - Banlı bir IP admin sayfasına yine de girebilir: kendi evini yanlışlıkla banlarsan panelden kaldırabilirsin.
 
-### Aynı IP kuralı
+### Aynı ad kuralı
 
-Aynı internet bağlantısından ikinci bir kişi oyuna girmeye çalışınca ne olacağını belirler:
-
-| Seçenek | Ne olur |
-| --- | --- |
-| **Engelle ve IP'yi banla** (varsayılan) | İkinci kişi giremez, IP yasaklanır, o IP'den oynayan kişi de oyundan düşer. Ban panelden kaldırılana kadar sürer. |
-| **Sadece engelle** | İkinci kişi giremez; içerideki oynamaya devam eder, kimse banlanmaz. |
-| **Kapalı** | Aynı IP'den istenen kadar kişi girebilir. |
-
-> **Okullar ve FATİH ağı:** Bir okuldaki bütün öğrenciler dışarıdan tek IP ile görünür. Kural "Engelle ve IP'yi banla"
-> iken iki öğrenci girince okulun tamamı banlanır. Okuldan oynanacaksa kuralı **Kapalı** yap ya da okulun IP'sini
-> **Kaldır + izin ver** ile izinli listeye al. (Oyun, cihazda MEB sertifikası olup olmadığını göremez: tarayıcılar
-> sitelere bu bilgiyi vermez. O yüzden okul ağı kendiliğinden tanınamaz.)
-
-Bilmen gerekenler:
-- Aynı evdeki, okuldaki ya da internet kafedeki herkes dışarıdan **tek bir IP** ile görünür; bazı mobil operatörler
-  de birçok kişiye aynı IP'yi verir. Yani bu kural açıkken aynı evden iki kişi aynı anda oynayamaz. Böyle biri
-  banlanırsa panelde **Kaldır + izin ver** ile banı kaldırıp IP'yi izinli listeye alabilirsin.
-- Sayfayı yenileyen ya da bağlantısı kopup geri gelen oyuncu ikinci kişi sayılmaz (tarayıcı kendini tanıtır; aynı
-  tarayıcı yeniden girince eski bağlantısı düşer). Menüde bekleyen ama oyuna girmemiş bağlantılar da sayılmaz.
-- Sunucunun çalıştığı bilgisayardan (`localhost`) yapılan bağlantılar kuralın dışındadır.
-- IPv6 kullananlarda aynı ev /64 ağıyla tanınır (cihazın adresi değişse de ban sürer).
+Aynı IP'den (aynı ev, okul, internet kafe) istenen kadar kişi oynayabilir; IP'ye bakılıp kimse otomatik banlanmaz.
+Bunun yerine **aynı adla iki kişi aynı anda oyunda olamaz**: "Ahmet" oyundayken "Ahmet" ya da "AHMET" adıyla
+giren reddedilir ve başka bir ad seçmesi istenir. "Bot " ile başlayan adlar botlara ayrılmıştır.
+Sayfayı yenileyen ya da bağlantısı kopup geri gelen oyuncu kendi adıyla yeniden girebilir (tarayıcı kendini tanıtır;
+eski bağlantısı düşer). Elle ban yine panelden atılır. IPv6 kullananlarda ban /64 ağına uygulanır.
 
 ### Kalıcı ayarlar (Render ücretsiz plan için önemli)
 
 Banlar ve panel ayarları `data/admin.json` dosyasına yazılır. Kendi bilgisayarında bu kalıcıdır. **Render'ın ücretsiz
 planında disk kalıcı değildir:** sunucu uyuyup uyandığında ya da yeniden kurulduğunda panelden yapılan değişiklikler
-(banlar, **Kaldır + izin ver**, aynı IP kuralı) sıfırlanır.
+(banlar) sıfırlanır.
 
 **Çözüm: ücretsiz Upstash veritabanı bağla (önerilen).** Bağlanınca panelde ne yaparsan sunucu yeniden başlasa da kalır.
 
@@ -109,9 +96,7 @@ Upstash'ın ücretsiz planı bu oyun için fazlasıyla yeter (yalnızca açılı
 | Değişken | Anlamı |
 | --- | --- |
 | `ADMIN_PASSWORD` | Admin şifresi |
-| `IP_RULE` | Aynı IP kuralının başlangıç değeri: `ban`, `block` (sadece engelle) ya da `off` |
 | `BANNED_IPS` | Kalıcı yasaklı IP'ler, virgülle ayrılmış (ör. `85.105.12.34, 78.180.1.2`). Panelden kaldırılamaz. |
-| `ALLOWED_IPS` | Aynı IP kuralından muaf IP'ler, virgülle ayrılmış |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Kalıcı depo (yukarıya bak) |
 | `DATA_DIR` | Veri klasörü (varsayılan `data/`). Kalıcı diski olan bir sunucuda o diskin yolunu ver. |
 | `TRUST_PROXY` | Gerçek IP'nin nasıl bulunacağı (aşağıya bak) |
@@ -190,11 +175,13 @@ Menüde mod seçtikten sonra harita seçilir (her mod + harita ayrı bir odadır
 | **de_serap** | CS2 **Mirage** düzeni: Saray ve balkonu, T/A rampası, Tetris, gişe; Orta, pencere odası, bağlantı, orman; B daireleri, minibüs, market, mutfak | Hepsi |
 | **de_depo** | Endüstriyel depo, raflı ana salon, konteynerler | Hepsi |
 | **de_kar** | Karlı kış üssü, geniş orta avlu, kar yağışı | Hepsi |
+| **de_liman** | Konteyner limanı: ortada sandık yığınlı rıhtım, batıda vinç altı (B), doğuda gümrük sahası (A) | Hepsi |
+| **de_kasaba** | Çöl kasabası: ortada çeşmeli meydan, kapalı çarşı geçitleri, kuzeyde pazar (A), güneyde avlu (B) | Hepsi |
 | **dm_arena** | Küçük simetrik arena, neon ışıklar | Takımlı ÖM, Herkes Tek |
 
 **Doğuş noktaları ortadan görünmez.** Klasik modda raund başında kimse doğduğu yerde ortadan (ya da karşı doğuştan)
 vurulamaz: de_kum'da T doğuşunda Suicide ağzının karşısında bir yapı, CT doğuşunda CT ortanın karşısında avlu duvarı;
-de_serap'ta T doğuşunda üst ortaya bakan duvar; de_depo ve de_kar'da doğuş odaları iki yan kapıyla açılır. Her
+de_serap'ta T doğuşunda üst ortaya bakan duvar; de_depo, de_kar, de_liman ve de_kasaba'da doğuş odaları önlerindeki duvarın iki ucundan açılır. Her
 haritanın `mid` (orta bölge) tanımı vardır ve `npm test` bu kuralı her haritada doğrular; yeni harita eklerken ya da
 haritayı değiştirirken test kırmızıya dönerse doğuş noktaları ortadan görünüyor demektir.
 

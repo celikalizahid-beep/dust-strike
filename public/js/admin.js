@@ -119,14 +119,17 @@
     if (reason === null) return;
     act(() => api('POST', '/ban', { ip, reason }), `${ip} banlandı`);
   }
+  // Oyunu yeni sekmede izleme modunda açar. Oturum anahtarı sessionStorage ile yeni sekmeye kopyalanır (adrese yazılmaz).
+  function watch(room, target = 0) {
+    window.open(`/?izle=${encodeURIComponent(room)}${target ? `&oyuncu=${target}` : ''}`, '_blank');
+  }
+  function closeRoom(r) {
+    if (!confirm(`${r.code} kodlu özel oda kapatılsın mı?\nİçindekiler ana menüye döner.`)) return;
+    act(() => api('POST', '/close', { room: r.key }), `${r.code} odası kapatıldı`);
+  }
   function unban(b) {
     if (!confirm(`${b.ip} adresinin banı kaldırılsın mı?`)) return;
     act(() => api('POST', '/unban', { ip: b.ip }), `${b.ip} banı kaldırıldı`);
-  }
-  // Banı kaldırır ve adresi izinli listeye alır: aynı evden iki kişi oynuyorsa yeniden banlanmasınlar
-  function unbanAndAllow(b) {
-    if (!confirm(`${b.ip} adresinin banı kaldırılıp izinli listeye eklensin mi?\nBu IP'den aynı anda birden fazla kişi oynayabilecek.`)) return;
-    act(async () => { await api('POST', '/unban', { ip: b.ip }); await api('POST', '/allow', { ip: b.ip, on: true }); }, `${b.ip} banı kaldırıldı ve izin verildi`);
   }
 
   $('banForm').addEventListener('submit', (e) => {
@@ -138,24 +141,12 @@
       $('banIp').value = ''; $('banReason').value = '';
     }, `${ip} banlandı`);
   });
-  $('allowForm').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const ip = $('allowIp').value.trim();
-    if (!ip) return;
-    act(async () => { await api('POST', '/allow', { ip, on: true }); $('allowIp').value = ''; }, `${ip} izinli listeye eklendi`);
-  });
   $('sayForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const text = $('sayText').value.trim();
     if (!text) return;
     act(async () => { await api('POST', '/say', { text }); $('sayText').value = ''; }, 'Duyuru gönderildi');
   });
-  for (const input of document.querySelectorAll('input[name=ipRule]')) {
-    input.addEventListener('change', () => {
-      const names = { ban: 'Engelle ve IP\'yi banla', block: 'Sadece engelle', off: 'Kapalı' };
-      act(() => api('POST', '/settings', { ipRule: input.value }), `Kural: ${names[input.value]}`);
-    });
-  }
   for (const b of $('logFilters').children) {
     b.addEventListener('click', () => {
       logFilter = b.dataset.f;
@@ -191,17 +182,31 @@
       td('Oda', { text: `${MODE[p.mode] || p.mode} · de_${p.map}`.replace('de_arena', 'dm_arena') }),
       td('Takım', { text: p.mode === 'ffa' ? '–' : p.team }),
       td('IP', {}, h('span', { class: 'mono', text: p.ip }),
-        p.local && h('span', { class: 'tag', text: 'YEREL', title: 'Sunucunun çalıştığı bilgisayar: kural uygulanmaz, banlanamaz' }),
-        !p.reliable && h('span', { class: 'tag warn', text: 'BELİRSİZ', title: 'IP güvenilir biçimde belirlenemedi (vekil ayarı eksik): kural ve ban uygulanmaz' }),
-        p.allowed && h('span', { class: 'tag okk', text: 'İZİNLİ', title: 'İzinli listede: aynı IP kuralı uygulanmaz' })),
+        p.local && h('span', { class: 'tag', text: 'YEREL', title: 'Sunucunun çalıştığı bilgisayar: banlanamaz' }),
+        !p.reliable && h('span', { class: 'tag warn', text: 'BELİRSİZ', title: 'IP güvenilir biçimde belirlenemedi (vekil ayarı eksik): ban uygulanmaz' })),
       td('Ping', { text: `${p.ping} ms` }),
       td('Leş / ölüm', { text: `${p.k} / ${p.d}` }),
       td('Süre', { text: duration((s.now - p.since) / 1000) }),
       td('', { class: 'act' },
+        h('button', { class: 'small', text: 'İzle', title: 'Bu oyuncunun gözünden izle (yeni sekme)', onclick: () => watch(p.room, p.id) }),
         h('button', { class: 'small', text: 'At', title: 'Oyundan at (yeniden girebilir)', onclick: () => kick(p) }),
         h('button', { class: 'small danger', text: 'Banla', disabled: !p.reliable || p.local, title: p.local ? 'Yerel adres banlanamaz' : !p.reliable ? 'IP belirsiz: banlanamaz' : 'IP adresini banla', onclick: () => banPlayer(p) })),
     ));
     $('players').replaceChildren(table(['Oyuncu', 'Oda', 'Takım', 'IP', 'Ping', 'Leş / ölüm', 'Süre', ''], rows, 'Şu an oyunda kimse yok.'));
+  }
+
+  const PHASE = { warmup: 'Isınma', freeze: 'Hazırlık', live: 'Oyunda', over: 'Raund sonu', gameover: 'Maç bitti' };
+  function renderRooms(s) {
+    const rows = s.rooms.map((r) => h('tr', {},
+      td('Oda', {}, h('b', { text: `${MODE[r.mode] || r.mode} · ${r.map}` }), r.code && h('span', { class: 'tag', text: `ÖZEL ${r.code}` })),
+      td('Durum', { text: `${PHASE[r.phase] || r.phase}${r.mode === 'ffa' ? '' : ` · T ${r.score.T} – ${r.score.CT} CT`}` }),
+      td('Oyuncu', { text: `${r.humans} kişi${r.bots ? ` + ${r.bots} bot` : ''} / ${r.max}` }),
+      td('İzleyen', { text: String(r.watchers) }),
+      td('', { class: 'act' },
+        h('button', { class: 'small', text: 'İzle', disabled: !r.humans && !r.bots, onclick: () => watch(r.key) }),
+        r.code && h('button', { class: 'small danger', text: 'Kapat', onclick: () => closeRoom(r) })),
+    ));
+    $('rooms').replaceChildren(table(['Oda', 'Durum', 'Oyuncu', 'İzleyen', ''], rows, 'Şu an oyuncusu olan oda yok.'));
   }
 
   function renderBans(s) {
@@ -215,25 +220,12 @@
       td('Tarih', { text: b.at ? dateTime(b.at) : '–' }),
       td('', { class: 'act' }, b.fixed
         ? h('span', { class: 'note', text: 'sunucu ayarlarından kaldırılır' })
-        : [h('button', { class: 'small ok', text: 'Banı kaldır', onclick: () => unban(b) }),
-          h('button', { class: 'small', text: 'Kaldır + izin ver', title: 'Banı kaldır ve bu IP\'yi aynı IP kuralından muaf tut', onclick: () => unbanAndAllow(b) })]),
+        : h('button', { class: 'small ok', text: 'Banı kaldır', onclick: () => unban(b) })),
     ));
     $('bans').replaceChildren(table(['IP', 'Sebep', 'Oyuncular', 'Tarih', ''], rows, 'Yasaklı IP yok.'));
   }
 
-  function renderRule(s) {
-    for (const input of document.querySelectorAll('input[name=ipRule]')) {
-      const on = input.value === s.settings.ipRule;
-      if (!busy) input.checked = on;
-      input.closest('.rule').classList.toggle('sel', on);
-    }
-    const pills = s.allow.map((a) => h('span', { class: 'pill' }, h('span', { class: 'mono', text: a.ip }),
-      a.fixed ? h('span', { class: 'tag', text: 'AYAR', title: 'ALLOWED_IPS ortam değişkeninden geliyor' })
-        : h('button', { text: '✕', title: 'Listeden çıkar', onclick: () => act(() => api('POST', '/allow', { ip: a.ip, on: false }), `${a.ip} izinli listeden çıkarıldı`) })));
-    $('allow').replaceChildren(...(pills.length ? pills : [h('span', { class: 'empty', text: 'İzinli IP yok.' })]));
-  }
-
-  const LOG_GROUP = { ban: 'mod', unban: 'mod', block: 'mod', kick: 'mod', allow: 'mod', join: 'join', leave: 'join', login: 'admin', loginfail: 'admin', settings: 'admin', say: 'admin' };
+  const LOG_GROUP = { ban: 'mod', unban: 'mod', block: 'mod', kick: 'mod', close: 'mod', watch: 'admin', join: 'join', leave: 'join', login: 'admin', loginfail: 'admin', settings: 'admin', say: 'admin' };
   function renderLog(s) {
     const banned = new Set(s.bans.map((b) => b.ip));
     const items = s.log.filter((e) => logFilter === 'all' || LOG_GROUP[e.type] === logFilter);
@@ -259,8 +251,8 @@
     // Render'ın ücretsiz planında disk kalıcı değil: uzak depo bağlı değilse nasıl kalıcı yapılacağı anlatılır
     $('renderNote').classList.toggle('hidden', !s.server.render || s.storage !== 'file');
     $('storageOk').classList.toggle('hidden', s.storage !== 'remote');
+    renderRooms(s);
     renderPlayers(s);
-    renderRule(s);
     renderBans(s);
     renderLog(s);
   }

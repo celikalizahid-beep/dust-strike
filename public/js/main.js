@@ -243,6 +243,14 @@ function clientId() {
   return id;
 }
 const CID = clientId();
+// Admin panelindeki "İzle": ?izle=<oda>&oyuncu=<id>. Oturum anahtarını panel sekmesi sessionStorage ile bırakır.
+const WATCH = (() => {
+  const q = new URLSearchParams(location.search);
+  if (!q.get('izle')) return null;
+  let token = null;
+  try { token = sessionStorage.getItem('dust-admin-token'); } catch { /* depolama kapalı */ }
+  return { room: q.get('izle'), target: +q.get('oyuncu') || 0, token };
+})();
 const withReason = (m) => (m.reason ? `${m.text} Sebep: ${m.reason}.` : m.text);
 
 let ws = null, banned = false;
@@ -280,6 +288,14 @@ function onMessage(m) {
       S.myId = m.id;
       if (banned) { banned = false; hud.menuNotice(''); }
       hud.menuStatus('Sunucuya bağlandı — takımını seç');
+      if (WATCH && WATCH.token) send({ t: 'watch', token: WATCH.token, room: WATCH.room, target: WATCH.target });
+      else if (WATCH) hud.menuNotice('İzlemek için admin panelinden giriş yapıp oradaki İzle düğmesini kullan.');
+      break;
+    case 'watch':
+      // Admin izleme: oyuncu değilsin, oyuncuların gözünden bakarsın
+      S.watching = true; S.alive = false; S.team = 'SPEC';
+      view.deathAt = 0; view.specId = m.target;
+      enterGame();
       break;
     case 'banned':
       banned = true;
@@ -291,6 +307,7 @@ function onMessage(m) {
     case 'room':
       // Başka bir moda geçildi: eski odanın oyuncularını ve efektlerini temizle
       hud.menuNotice('');
+      S.watching = false;
       S.mode = m.mode;
       S.roomCode = m.code || '';
       S.roomOpts = m.opts || null; S.roomHost = m.host || 0;
@@ -305,7 +322,7 @@ function onMessage(m) {
       S.phase = 'warmup'; S.round = 0; S.msg = '';
       break;
     case 'joinfail':
-      S.joined = false;
+      S.joined = false; S.watching = false;
       S.roomCode = '';
       voice.stop(false);
       refreshRoomUi();
@@ -1171,7 +1188,7 @@ function updateCamera(dt, now) {
     camera.rotation.set(P.pitch + P.punchP, P.yaw + P.punchY, 0);
     vmVisible = W.scope === 0 || !WEAPONS[W.cur]?.scope;
     if (updateSelfie(dt, now)) vmVisible = false;
-  } else if (S.joined && (S.team === 'T' || S.team === 'CT')) {
+  } else if (S.joined && (S.team === 'T' || S.team === 'CT' || S.watching)) {
     const since = now - view.deathAt;
     const killer = view.deathAt && since >= KILLCAM_START && since < KILLCAM_END ? remotes.get(view.killerId) : null;
     if (killer && killer.model && killer.snaps.length && (killer.alive || killer.dead)) {
@@ -1195,7 +1212,7 @@ function updateCamera(dt, now) {
         camera.rotation.set(specR.pitch, specR.yaw, 0);
         vmVisible = !!specR.w;
         vm.set(specR.w, specR.team, true, attFromCode(specR.att));
-        hud.spec(`İzleniyor: <b>${esc(specR.name)}</b> · ${TXT.next}`);
+        hud.spec(`${S.watching ? 'ADMİN İZLEME · ' : ''}İzleniyor: <b>${esc(specR.name)}</b> · ${TXT.next}`);
       } else {
         const t = now * 0.00004;
         camera.position.set(Math.sin(t) * 30, 34, Math.cos(t) * 26);

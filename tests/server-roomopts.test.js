@@ -4,14 +4,15 @@ import assert from 'node:assert/strict';
 import { startServer, until, sleep } from './helpers/server.js';
 import { newBrain, BOT_SKILLS } from '../server/bots.js';
 
+let seq = 0; // aynı adla iki kişi oyunda olamaz: her test oyuncusuna ayrı ad
 const create = async (c, extra = {}) => {
   await c.opened;
-  c.send({ t: 'create', name: extra.name || 'Kurucu', mode: extra.mode || 'tdm', map: 'arena', team: extra.team || 'auto', bots: extra.bots ?? 0, opts: extra.opts, cid: c.cid });
+  c.send({ t: 'create', name: extra.name || `Kurucu${++seq}`, mode: extra.mode || 'tdm', map: 'arena', team: extra.team || 'auto', bots: extra.bots ?? 0, opts: extra.opts, cid: c.cid });
   const room = await c.next('room');
   await c.next('spawn');
   return room;
 };
-const joinCode = async (c, code, name = 'Misafir', team = 'auto') => {
+const joinCode = async (c, code, name = `Misafir${++seq}`, team = 'auto') => {
   await c.opened;
   c.send({ t: 'join', code, name, team, cid: c.cid });
   await c.next('spawn');
@@ -83,7 +84,7 @@ test('oda ayarları', async (t) => {
     const fail = await guest.next('joinfail');
     assert.match(fail.text, /çıkar/);
     await until(() => !(lastOf(host, 'roster')?.ps || []).some((p) => p.id === guestId), 3000, 'listeden düşme');
-    guest.send({ t: 'join', code: room.code, name: 'Misafir', team: 'auto', cid: guest.cid });
+    guest.send({ t: 'join', code: room.code, name: `Misafir${++seq}`, team: 'auto', cid: guest.cid });
     assert.match((await guest.next('joinfail')).text, /çıkar/);
   });
 

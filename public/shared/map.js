@@ -280,6 +280,74 @@ function kar() {
   };
 }
 
+// ---------------------------------------------------------------- de_liman: konteyner limanı, açık rıhtım
+// Kuzeyde CT, güneyde T. Ortada konteyner yığınlı rıhtım; batıda B (vinç altı), doğuda A (gümrük) şeritleri.
+function liman() {
+  const G = grid(44, 36);
+  const { carve, put, line, prop } = G;
+  // Doğuş odaları: önlerindeki duvarın iki ucundaki açıklıktan koridora çıkılır, ortadan içerisi görünmez
+  carve(13, 1, 30, 4); carve(13, 6, 30, 6); carve(14, 5, 14, 5); carve(29, 5, 29, 5); // CT
+  carve(13, 31, 30, 34); carve(13, 29, 30, 29); carve(14, 30, 14, 30); carve(29, 30, 29, 30); // T
+  carve(14, 12, 29, 22);           // rıhtım (orta)
+  carve(20, 7, 23, 11);            // CT -> rıhtım
+  carve(20, 23, 23, 28);           // T -> rıhtım
+  carve(2, 1, 10, 7);              // B: vinç altı
+  carve(33, 1, 41, 7);             // A: gümrük sahası
+  carve(11, 2, 12, 3); carve(31, 2, 32, 3); // CT -> B / A
+  carve(3, 8, 7, 33); carve(36, 8, 40, 33); // batı ve doğu şeritleri
+  carve(8, 32, 12, 33); carve(31, 32, 35, 33); // T -> şeritler
+  carve(8, 16, 13, 18); carve(30, 16, 35, 18); // rıhtım -> şeritler
+  // Rıhtımdaki konteyner yığınları ve sandıklar: ortayı bölen siper
+  put('C', [[17, 15], [18, 15], [19, 15], [25, 20], [26, 20], [27, 20], [16, 19], [17, 19], [26, 14], [27, 14], [21, 17], [22, 17]]);
+  put('c', [[15, 13], [28, 21], [20, 20], [23, 14], [18, 22], [25, 12]]);
+  // Şeritler ve bölgeler
+  prop('container', 5.5, 13, 90); prop('container', 38.5, 25, 90);
+  prop('barrel', 4, 27); prop('barrel', 4.6, 27.6); prop('barrel', 39.5, 11);
+  put('C', [[4, 4], [5, 4], [8, 6], [36, 3], [37, 3], [40, 6], [7, 22], [36, 20]]);
+  put('c', [[6, 4], [9, 2], [38, 3], [34, 6], [3, 30], [40, 30]]);
+  line('#', 21, 17, 22, 17); // ortadaki vinç ayağı
+  return {
+    w: 44, h: 36, g: G.g, props: G.props,
+    sites: { A: [33, 1, 41, 7], B: [2, 1, 10, 7] },
+    spawnT: [16, 31, 27, 34], spawnCT: [16, 1, 27, 4],
+    buyT: [13, 29, 30, 34], buyCT: [13, 1, 30, 6],
+    mid: [[14, 12, 29, 22]],
+    yawT: 0, yawCT: Math.PI,
+  };
+}
+
+// ---------------------------------------------------------------- de_kasaba: çöl kasabası, çeşmeli meydan
+// Batıda T, doğuda CT. Ortada meydan; kuzey ve güney sokakları A (pazar) ve B (avlu) bölgelerine çıkar.
+function kasaba() {
+  const G = grid(46, 36);
+  const { carve, put, line, prop, roof } = G;
+  // Doğuş odaları: önlerindeki duvarın iki ucundaki açıklıktan sokağa çıkılır
+  carve(1, 10, 4, 25); carve(5, 10, 5, 10); carve(5, 25, 5, 25);     // T
+  carve(41, 10, 44, 25); carve(40, 10, 40, 10); carve(40, 25, 40, 25); // CT
+  carve(6, 3, 6, 32); carve(39, 3, 39, 32);   // doğuş önü sokaklar
+  carve(13, 11, 32, 24);                      // meydan (orta)
+  carve(7, 16, 12, 19); carve(33, 16, 38, 19); // doğuşlar -> meydan
+  carve(6, 3, 39, 6); carve(6, 29, 39, 32);   // kuzey ve güney sokakları
+  carve(20, 7, 22, 10); carve(23, 25, 25, 28); // meydan -> sokaklar
+  carve(30, 1, 38, 9);                        // A: pazar
+  carve(30, 27, 38, 34);                      // B: avlu
+  line('#', 21, 16, 24, 19);                  // meydanın ortasındaki çeşme
+  roof(7, 16, 12, 19); roof(33, 16, 38, 19);  // kapalı çarşı geçitleri
+  prop('palm', 15, 13); prop('palm', 31, 23); prop('palm', 15, 23); prop('palm', 31, 13);
+  prop('car', 11, 4.5, 0); prop('van', 16, 30.5, 0); prop('booth', 34, 3);
+  prop('barrel', 37, 33); prop('sacks', 31, 28); prop('bench', 18, 12); prop('bench', 27, 23);
+  put('C', [[18, 15], [27, 20], [32, 7], [36, 5], [31, 31], [35, 33], [26, 4], [12, 31]]);
+  put('c', [[19, 15], [26, 20], [33, 7], [36, 30], [14, 5], [24, 30], [17, 21], [28, 13]]);
+  return {
+    w: 46, h: 36, g: G.g, blocks: G.blocks, props: G.props,
+    sites: { A: [30, 1, 38, 9], B: [30, 27, 38, 34] },
+    spawnT: [1, 12, 3, 23], spawnCT: [42, 12, 44, 23],
+    buyT: [1, 10, 5, 25], buyCT: [40, 10, 44, 25],
+    mid: [[13, 11, 32, 24]],
+    yawT: -Math.PI / 2, yawCT: Math.PI / 2,
+  };
+}
+
 // ---------------------------------------------------------------- dm_arena: küçük simetrik arena (sadece ölüm maçı)
 function arena() {
   const { g, carve, put, line } = grid(28, 28);
@@ -305,6 +373,8 @@ export const MAPS = {
   serap: { title: 'de_serap', desc: 'Mirage düzeni · saray, pencere, B daireleri', theme: 'mirage', modes: ['classic', 'tdm', 'ffa'], def: serap },
   depo: { title: 'de_depo', desc: 'Endüstriyel depo · raflar', theme: 'industrial', modes: ['classic', 'tdm', 'ffa'], def: depo },
   kar: { title: 'de_kar', desc: 'Kış üssü · geniş avlu', theme: 'snow', modes: ['classic', 'tdm', 'ffa'], def: kar },
+  liman: { title: 'de_liman', desc: 'Konteyner limanı · açık rıhtım', theme: 'industrial', modes: ['classic', 'tdm', 'ffa'], def: liman },
+  kasaba: { title: 'de_kasaba', desc: 'Çöl kasabası · çeşmeli meydan', theme: 'mirage', modes: ['classic', 'tdm', 'ffa'], def: kasaba },
   arena: { title: 'dm_arena', desc: 'Küçük arena · hızlı çatışma', theme: 'arena', modes: ['tdm', 'ffa'], def: arena },
 };
 export const MAP_IDS = Object.keys(MAPS);
